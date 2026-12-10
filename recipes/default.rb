@@ -171,8 +171,7 @@ systemd_unit 'aws-smtp-relay.service' do
       WantedBy: 'multi-user.target',
     }
   )
-  action [:create, :enable, :start]
-  notifies :restart, 'service[aws-smtp-relay]', :delayed
+  action [:create]
 end
 
 if system('yum info supervisor')
@@ -258,4 +257,23 @@ if system('yum info supervisor')
       SED
     end
   end
+end
+
+# Archive logs on system shutdown
+systemd_unit 'logrotate-shutdown.service' do
+  content(
+  {
+    Unit: {
+      Description: 'Archive logs before shutdown',
+      After: 'network-online.target',
+    },
+    Service: {
+      RemainAfterExit: 'yes',
+      ExecStop: '/usr/sbin/logrotate /etc/logrotate.conf --force',
+    },
+    Install: {
+      WantedBy: 'multi-user.target',
+    },
+  })
+  action [:create]
 end

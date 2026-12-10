@@ -46,21 +46,7 @@ end
 
 # Archive logs on system shutdown
 systemd_unit 'logrotate-shutdown.service' do
-  content(
-  {
-    Unit: {
-      Description: 'Archive logs before shutdown',
-      After: 'network-online.target',
-    },
-    Service: {
-      RemainAfterExit: 'yes',
-      ExecStop: '/usr/sbin/logrotate /etc/logrotate.conf --force',
-    },
-    Install: {
-      WantedBy: 'multi-user.target',
-    },
-  })
-  action [:create, :enable, :start]
+  action [:enable, :start]
 end
 
 file '/usr/local/bin/shutdown-cleanup.sh' do
@@ -68,7 +54,9 @@ file '/usr/local/bin/shutdown-cleanup.sh' do
   mode '0744'
 end
 
-# Run custom actions on system shutdown
+# Run custom actions on system shutdown.
+# Can't create this during 'setup' phase
+# because the script contents are server-specific.
 systemd_unit 'healthcheck-cleanup.service' do
   content(
   {
