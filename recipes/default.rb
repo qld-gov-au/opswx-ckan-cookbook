@@ -150,9 +150,28 @@ cookbook_file '/usr/share/aws-smtp-relay/aws-smtp-relay-2.0.1-jar-with-dependenc
   source 'aws-smtp-relay-2.0.1-jar-with-dependencies.jar'
 end
 
-template '/etc/init.d/aws-smtp-relay' do
-  source 'aws-smtp-relay.erb'
-  mode '0755'
+systemd_unit 'aws-smtp-relay.service' do
+  content(
+    Unit: {
+      Description: 'Relay SMTP traffic to AWS SES',
+      After: 'network-online.target remote-fs.target nss-lookup.target',
+      Wants: 'network-online.target',
+      StartLimitIntervalSec: 0,
+    },
+    Service: {
+      Type: 'simple',
+      # Listen on a secondary loopback address so we can coexist with the default MTA.
+      # Taking over entirely is a bad idea because we get lots of undeliverable system emails.
+      ExecStart: "/usr/bin/java -jar /usr/share/aws-smtp-relay/aws-smtp-relay-2.0.1-jar-with-dependencies.jar -b 127.0.1.1 -p 25 -ssm -ssmP /config/CKAN/#{node['datashades']['version']}/smtpRelay",
+      Restart: 'always',
+      RestartSec: '10s',
+      SuccessExitStatus: 143,
+    },
+    Install: {
+      WantedBy: 'multi-user.target',
+    }
+  )
+  action [:create]
 end
 
 if system('yum info supervisor')
@@ -238,4 +257,23 @@ if system('yum info supervisor')
       SED
     end
   end
+end
+
+# Archive logs on system shutdown
+systemd_unit 'logrotate-shutdown.service' do
+  content(
+  {
+    Unit: {
+      Description: 'Archive logs before shutdown',
+      After: 'network-online.target',
+    },
+    Service: {
+      RemainAfterExit: 'yes',
+      ExecStop: '/usr/sbin/logrotate /etc/logrotate.conf --force',
+    },
+    Install: {
+      WantedBy: 'multi-user.target',
+    },
+  })
+  action [:create]
 end
