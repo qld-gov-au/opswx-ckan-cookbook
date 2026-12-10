@@ -46,7 +46,21 @@ end
 
 # Archive logs on system shutdown
 systemd_unit 'logrotate-shutdown.service' do
-  action [:enable, :start]
+  content(
+  {
+    Unit: {
+      Description: 'Archive logs before shutdown',
+      After: 'network-online.target',
+    },
+    Service: {
+      RemainAfterExit: 'yes',
+      ExecStop: '/usr/sbin/logrotate /etc/logrotate.conf --force',
+    },
+    Install: {
+      WantedBy: 'multi-user.target',
+    },
+  })
+  action [:create, :enable, :start]
 end
 
 file '/usr/local/bin/shutdown-cleanup.sh' do
@@ -54,9 +68,7 @@ file '/usr/local/bin/shutdown-cleanup.sh' do
   mode '0744'
 end
 
-# Run custom actions on system shutdown.
-# Can't create this during 'setup' phase
-# because the script contents are server-specific.
+# Run custom actions on system shutdown
 systemd_unit 'healthcheck-cleanup.service' do
   content(
   {
@@ -118,8 +130,28 @@ file '/etc/cron.daily/clamav-tmp-file-cleanup' do
   mode '0755'
 end
 
-service 'aws-smtp-relay' do
-  action [:enable, :restart]
+systemd_unit 'aws-smtp-relay.service' do
+  content(
+    Unit: {
+      Description: 'Relay SMTP traffic to AWS SES',
+      After: 'network-online.target remote-fs.target nss-lookup.target',
+      Wants: 'network-online.target',
+      StartLimitIntervalSec: 0,
+    },
+    Service: {
+      Type: 'simple',
+      # Listen on a secondary loopback address so we can coexist with the default MTA.
+      # Taking over entirely is a bad idea because we get lots of undeliverable system emails.
+      ExecStart: "/usr/bin/java -jar /usr/share/aws-smtp-relay/aws-smtp-relay-2.0.1-jar-with-dependencies.jar -b 127.0.1.1 -p 25 -ssm -ssmP /config/CKAN/#{node['datashades']['version']}/smtpRelay",
+      Restart: 'always',
+      RestartSec: '10s',
+      SuccessExitStatus: 143,
+    },
+    Install: {
+      WantedBy: 'multi-user.target',
+    }
+  )
+  action [:create, :enable, :restart]
 end
 
 # Enable yum-cron so updates are downloaded on running nodes
