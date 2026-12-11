@@ -150,11 +150,6 @@ cookbook_file '/usr/share/aws-smtp-relay/aws-smtp-relay-2.0.1-jar-with-dependenc
   source 'aws-smtp-relay-2.0.1-jar-with-dependencies.jar'
 end
 
-template '/etc/init.d/aws-smtp-relay' do
-  source 'aws-smtp-relay.erb'
-  mode '0755'
-end
-
 if system('yum info supervisor')
   package 'supervisor'
 
@@ -238,4 +233,23 @@ if system('yum info supervisor')
       SED
     end
   end
+end
+
+# Archive logs on system shutdown
+systemd_unit 'logrotate-shutdown.service' do
+  content(
+  {
+    Unit: {
+      Description: 'Archive logs before shutdown',
+      After: 'network-online.target',
+    },
+    Service: {
+      RemainAfterExit: 'yes',
+      ExecStop: '/usr/sbin/logrotate /etc/logrotate.conf --force',
+    },
+    Install: {
+      WantedBy: 'multi-user.target',
+    },
+  })
+  action [:create]
 end
