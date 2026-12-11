@@ -234,22 +234,3 @@ if system('yum info supervisor')
     end
   end
 end
-
-# Archive logs on system shutdown
-systemd_unit 'logrotate-shutdown.service' do
-  content(
-  {
-    Unit: {
-      Description: 'Archive logs before shutdown',
-      After: 'network-online.target',
-    },
-    Service: {
-      RemainAfterExit: 'yes',
-      ExecStop: '/usr/sbin/logrotate /etc/logrotate.conf --force',
-    },
-    Install: {
-      WantedBy: 'multi-user.target',
-    },
-  })
-  action [:create]
-end
